@@ -81,7 +81,7 @@ function CandidateEntryForm() {
 
     // Auto-start analysis
     setIsAnalyzing(true);
-    await analyzeCandidate(newCandidate.id);
+    await analyzeCandidate(newCandidate);
     setIsAnalyzing(false);
 
     router.push('/analysis');

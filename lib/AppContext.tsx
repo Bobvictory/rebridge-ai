@@ -47,7 +47,7 @@ interface AppState {
   selectCandidate: (id: string | null) => void;
 
   // Analysis
-  analyzeCandidate: (id: string) => Promise<void>;
+  analyzeCandidate: (candidate: Candidate) => Promise<void>;
 
   // Feedback
   generateCandidateFeedback: (candidateId: string, style: FeedbackStyle) => Promise<string>;
@@ -136,11 +136,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return c?.growthPath;
   }, [candidates]);
 
-  // Analysis Pipeline
-  const analyzeCandidate = useCallback(async (id: string) => {
-    const candidate = candidates.find(c => c.id === id);
-    if (!candidate) return;
+  const addNotification = useCallback((data: Omit<Notification, 'id' | 'createdAt' | 'read'>) => {
+    const newNotification: Notification = {
+      ...data,
+      id: generateId(),
+      read: false,
+      createdAt: new Date(),
+    };
+    setNotifications(prev => [newNotification, ...prev]);
+  }, []);
 
+  // Analysis Pipeline
+  const analyzeCandidate = useCallback(async (candidate: Candidate) => {
+    const id = candidate.id;
     setIsAnalyzing(true);
     setCurrentCandidateId(id);
 
@@ -149,7 +157,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAnalysisProgress(progress);
       });
 
-      // Update candidate with analysis results
       updateCandidate(id, {
         status: 'analyzed',
         abilityProfile: result.abilityProfile,
@@ -159,7 +166,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         growthPath: result.growthPath,
       });
 
-      // Add notification if risk is high
       if (result.emotionRisk.level === 'high' || result.emotionRisk.level === 'medium') {
         addNotification({
           type: 'risk_alert',
@@ -170,12 +176,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       showToast('分析完成！已生成能力画像与成长路径', 'success');
     } catch (error) {
+      console.error('Analysis failed:', error);
       showToast('分析失败，请重试', 'error');
     } finally {
       setIsAnalyzing(false);
       setAnalysisProgress(null);
     }
-  }, [candidates, updateCandidate, showToast]);
+  }, [updateCandidate, addNotification, showToast]);
 
   // Feedback Generation
   const generateCandidateFeedback = useCallback(async (candidateId: string, style: FeedbackStyle): Promise<string> => {
@@ -228,16 +235,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-  }, []);
-
-  const addNotification = useCallback((data: Omit<Notification, 'id' | 'createdAt' | 'read'>) => {
-    const newNotification: Notification = {
-      ...data,
-      id: generateId(),
-      read: false,
-      createdAt: new Date(),
-    };
-    setNotifications(prev => [newNotification, ...prev]);
   }, []);
 
   const value: AppState = {
