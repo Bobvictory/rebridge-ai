@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import {
   Candidate,
   Notification,
@@ -74,10 +74,29 @@ interface Toast {
   type: 'success' | 'error' | 'warning' | 'info';
 }
 
+const STORAGE_KEY = 'rebridge_candidates';
+
+function loadCandidates(): Candidate[] {
+  if (typeof window === 'undefined') return demoCandidates;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return demoCandidates;
+    const parsed = JSON.parse(stored);
+    // Restore Date objects
+    return parsed.map((c: Candidate) => ({
+      ...c,
+      createdAt: new Date(c.createdAt),
+      updatedAt: new Date(c.updatedAt),
+    }));
+  } catch {
+    return demoCandidates;
+  }
+}
+
 const AppContext = createContext<AppState | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [candidates, setCandidates] = useState<Candidate[]>(demoCandidates);
+  const [candidates, _setCandidates] = useState<Candidate[]>(loadCandidates);
   const [notifications, setNotifications] = useState<Notification[]>(demoNotifications);
   const [analytics] = useState<AnalyticsData>(demoAnalyticsData);
   const [feedbackRecords, setFeedbackRecords] = useState<FeedbackRecord[]>(demoFeedbackRecords);
@@ -85,6 +104,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<AnalysisPipelineState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  // Persist candidates to localStorage on every change
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(candidates));
+  }, [candidates]);
+
+  // Wrapper that enables useCallback closures to work correctly
+  const setCandidates = (updater: React.SetStateAction<Candidate[]>) => {
+    _setCandidates(updater as (prev: Candidate[]) => Candidate[]);
+  };
 
   // Toast helper
   const showToast = useCallback((message: string, type: Toast['type']) => {
@@ -157,6 +186,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAnalysisProgress(progress);
       });
 
+      // Compute match score from ability profile
+      const profile = result.abilityProfile;
+      const matchScore = Math.round(
+        (profile.jobMatch * 0.4 +
+          profile.technical * 0.2 +
+          profile.communication * 0.15 +
+          profile.projectDepth * 0.15 +
+          profile.growthPotential * 0.1) * 10
+      );
+
       updateCandidate(id, {
         status: 'analyzed',
         abilityProfile: result.abilityProfile,
@@ -164,6 +203,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         strengths: result.strengths,
         gaps: result.gaps,
         growthPath: result.growthPath,
+        recommendedPosition: candidate.position,
+        matchScore,
+        poolTags: ['待匹配'],
       });
 
       if (result.emotionRisk.level === 'high' || result.emotionRisk.level === 'medium') {

@@ -1,9 +1,15 @@
 {
-  "/review/page": "app/review/page.js",
-  "/analysis/page": "app/analysis/page.js",
-  "/feedback/page": "app/feedback/page.js",
-  "/growth/page": "app/growth/page.js",
-  "/pool/page": "app/pool/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
   "/analytics/page": "app/analytics/page.js",
-  "/copilot/page": "app/copilot/page.js"
+  "/api/analyze/route": "app/api/analyze/route.js",
+  "/analysis/page": "app/analysis/page.js",
+  "/api/copilot/route": "app/api/copilot/route.js",
+  "/api/feedback/route": "app/api/feedback/route.js",
+  "/copilot/page": "app/copilot/page.js",
+  "/feedback/page": "app/feedback/page.js",
+  "/pool/page": "app/pool/page.js",
+  "/review/page": "app/review/page.js",
+  "/api/growth-path/route": "app/api/growth-path/route.js",
+  "/page": "app/page.js",
+  "/growth/page": "app/growth/page.js"
 }
