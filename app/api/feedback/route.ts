@@ -13,6 +13,14 @@ interface FeedbackRequest {
   style: 'warm' | 'professional' | 'growth';
 }
 
+function safeParseJSON(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
 async function callLLM(prompt: string): Promise<string> {
   const response = await fetch(`${SK_BASE_URL}/chat/completions`, {
     method: 'POST',
@@ -42,7 +50,6 @@ async function callLLM(prompt: string): Promise<string> {
 function mockFeedback(name: string, position: string, strengths: string[], gaps: string[], style: string): string {
   const strengthText = strengths.slice(0, 3).join('、') || '综合能力';
   const gapText = gaps[0] || '相关技能';
-  const gapText2 = gaps[1] || '实战经验';
 
   const templates: Record<string, string> = {
     warm: `亲爱的${name}同学：
@@ -69,7 +76,6 @@ function mockFeedback(name: string, position: string, strengths: string[], gaps:
 
 【主要差距】
 • ${gapText}
-• ${gapText2}
 
 【建议方向】
 建议您在相关方面继续加强，同时保持对行业动态的关注。
@@ -93,10 +99,6 @@ function mockFeedback(name: string, position: string, strengths: string[], gaps:
 📚 ${gapText}
 推荐学习：系统课程 + 开源项目参与
 建议项目：完成一个端到端的实践项目
-
-📚 ${gapText2}
-推荐学习：专项训练营
-建议项目：参加竞赛锻炼
 
 【30天行动计划】
 Week 1-2：打好基础，完成核心知识点梳理
@@ -128,11 +130,6 @@ export async function POST(request: NextRequest) {
 核心不足：${body.gaps.join('、')}
 岗位匹配度：${body.match_score}/10
 
-风格说明：
-- 温暖型：语气温和，强调人文关怀，用"同学"称呼，适合校招生
-- 专业型：客观陈述，信息全面，用"您"称呼，适合社招
-- 成长型：聚焦候选人成长，给出具体建议和资源，适合有潜力的候选人
-
 要求：
 1. 开头表达感谢，称呼候选人
 2. 肯定候选人的1-2个具体优点
@@ -142,7 +139,7 @@ export async function POST(request: NextRequest) {
 6. 结尾友好祝福
 7. 不要使用任何消极、否定、绝对化的措辞
 
-请生成一封完整、得体、有温度的反馈信。`;
+请直接生成反馈信内容，不要用markdown包裹。`;
 
     let feedback: string;
 
@@ -168,7 +165,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Feedback error:', error);
     return NextResponse.json(
-      { success: false, error: '生成失败，请重试' },
+      { success: false, error: String(error) },
       { status: 500 }
     );
   }

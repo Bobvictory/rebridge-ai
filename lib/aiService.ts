@@ -238,12 +238,19 @@ export async function runFullAnalysisPipeline(
     await sleep(duration);
   }
 
+  // GrowthPath defaults - will be overwritten by API if successful
+  let growthPath: GrowthPath = {
+    candidateId: candidate.id,
+    recommendations: [],
+    thirtyDayPlan: [],
+    overallSummary: '',
+  };
+
   // ===== 调用后端 API（真实 AI 分析）=====
   let abilityProfile: AbilityDimensions;
   let emotionRisk: EmotionRisk;
   let strengths: string[];
   let gaps: { dimension: keyof AbilityDimensions; score: number; description: string }[];
-  let growthPath: GrowthPath;
 
   try {
     const analyzeRes = await fetch('/api/analyze', {
@@ -268,70 +275,101 @@ export async function runFullAnalysisPipeline(
 
     const analyzeData = await analyzeRes.json();
 
+    // Validate API response
+    if (!analyzeData.success || !analyzeData.ability_profile) {
+      throw new Error('Invalid API response');
+    }
+
     abilityProfile = {
-      communication: analyzeData.ability_profile?.communication ?? 6.5,
-      technical: analyzeData.ability_profile?.technical ?? analyzeData.ability_profile?.tech ?? 6.5,
-      projectDepth: analyzeData.ability_profile?.project_depth ?? analyzeData.ability_profile?.projectDepth ?? 6.5,
-      jobMatch: analyzeData.ability_profile?.job_match ?? analyzeData.ability_profile?.jobMatch ?? 6.5,
-      growthPotential: analyzeData.ability_profile?.growth_potential ?? analyzeData.ability_profile?.growthPotential ?? 7.0,
+      communication: Number(analyzeData.ability_profile?.communication ?? 6.5),
+      technical: Number(analyzeData.ability_profile?.technical ?? analyzeData.ability_profile?.tech ?? 6.5),
+      projectDepth: Number(analyzeData.ability_profile?.project_depth ?? analyzeData.ability_profile?.projectDepth ?? 6.5),
+      jobMatch: Number(analyzeData.ability_profile?.job_match ?? analyzeData.ability_profile?.jobMatch ?? 6.5),
+      growthPotential: Number(analyzeData.ability_profile?.growth_potential ?? analyzeData.ability_profile?.growthPotential ?? 7.0),
     };
 
     emotionRisk = {
-      score: analyzeData.emotion_risk?.score ?? 30,
-      level: analyzeData.emotion_risk?.level ?? 'medium',
-      warnings: analyzeData.emotion_risk?.warnings ?? [],
-      suggestions: analyzeData.emotion_risk?.suggestions ?? [],
+      score: Number(analyzeData.emotion_risk?.score ?? 30),
+      level: (analyzeData.emotion_risk?.level as 'low' | 'medium' | 'high') ?? 'medium',
+      warnings: Array.isArray(analyzeData.emotion_risk?.warnings) ? analyzeData.emotion_risk.warnings : [],
+      suggestions: Array.isArray(analyzeData.emotion_risk?.suggestions) ? analyzeData.emotion_risk.suggestions : [],
     };
 
-    strengths = analyzeData.strengths ?? [];
-    gaps = (analyzeData.gaps ?? []).map((g: any) => ({
-      dimension: g.dimension as keyof AbilityDimensions,
-      score: g.score ?? 6,
-      description: g.description ?? '',
+    strengths = Array.isArray(analyzeData.strengths) ? analyzeData.strengths : [];
+    gaps = (Array.isArray(analyzeData.gaps) ? analyzeData.gaps : []).map((g: any) => ({
+      dimension: (g.dimension as keyof AbilityDimensions) ?? 'technical',
+      score: Number(g.score ?? 6),
+      description: String(g.description ?? ''),
     }));
 
-    // 获取成长路径
-    const growthRes = await fetch('/api/growth-path', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        candidate_id: candidate.id,
-        candidate_name: candidate.name,
-        position: candidate.position,
-        gaps: gaps.map(g => ({ dimension: g.dimension, score: g.score, description: g.description })),
-        ability_profile: abilityProfile,
-      }),
-    });
+    // 获取成长路径（不阻塞主流程，失败则用默认）
+    try {
+      const growthRes = await fetch('/api/growth-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          candidate_id: candidate.id,
+          candidate_name: candidate.name,
+          position: candidate.position,
+          gaps: gaps.map(g => ({ dimension: g.dimension, score: g.score, description: g.description })),
+          ability_profile: abilityProfile,
+        }),
+      });
 
-    if (growthRes.ok) {
-      const growthData = await growthRes.json();
-      const gp = growthData.growth_path;
+      if (growthRes.ok) {
+        const growthData = await growthRes.json();
+        const gp = growthData.growth_path;
+        if (gp) {
+          growthPath = {
+            candidateId: candidate.id,
+            recommendations: (gp.recommendations ?? []).map((r: any) => ({
+              gap: String(r.gap ?? ''),
+              priority: (r.priority as 'high' | 'medium' | 'low') ?? 'medium',
+              learningPaths: (r.learning_paths ?? []).map((lp: any) => ({
+                title: String(lp.title ?? ''),
+                type: String(lp.type ?? 'course'),
+                description: String(lp.description ?? ''),
+              })),
+              suggestedProject: String(r.suggested_project ?? r.suggestedProject ?? ''),
+            })),
+            thirtyDayPlan: (gp.thirty_day_plan ?? gp.thirtyDayPlan ?? []).map((w: any) => ({
+              week: Number(w.week ?? 1),
+              theme: String(w.theme ?? ''),
+              goals: Array.isArray(w.goals) ? w.goals : [],
+              resources: (w.resources ?? []).map((r: any) => ({
+                title: String(r.title ?? ''),
+                type: String(r.type ?? 'course'),
+                description: String(r.description ?? ''),
+              })),
+            })),
+            overallSummary: String(gp.overall_summary ?? gp.overallSummary ?? '根据候选人能力画像，建议重点提升相关技能。'),
+          };
+        }
+      }
+    } catch {
+      // Growth path failed — will use fallback below
+    }
+
+    // If growthPath still undefined, use fallback
+    if (!growthPath) {
       growthPath = {
         candidateId: candidate.id,
-        recommendations: (gp?.recommendations ?? []).map((r: any) => ({
-          gap: r.gap ?? '',
-          priority: r.priority ?? 'medium',
-          learningPaths: (r.learning_paths ?? []).map((lp: any) => ({
-            title: lp.title ?? '',
-            type: lp.type ?? 'course',
-            description: lp.description ?? '',
-          })),
-          suggestedProject: r.suggested_project ?? r.suggestedProject ?? '',
+        recommendations: gaps.map(g => ({
+          gap: g.description,
+          priority: g.score < 6 ? 'high' : 'medium',
+          learningPaths: [
+            { title: '推荐学习资源', type: 'course' as const, description: '系统学习相关知识' },
+          ],
+          suggestedProject: '实践项目建议',
         })),
-        thirtyDayPlan: (gp?.thirty_day_plan ?? gp?.thirtyDayPlan ?? []).map((w: any) => ({
-          week: w.week ?? 1,
-          theme: w.theme ?? '',
-          goals: w.goals ?? [],
-          resources: (w.resources ?? []).map((r: any) => ({
-            title: r.title ?? '',
-            type: r.type ?? 'course',
-            description: r.description ?? '',
-          })),
-        })),
-        overallSummary: gp?.overall_summary ?? gp?.overallSummary ?? '根据候选人能力画像，建议重点提升相关技能。',
+        thirtyDayPlan: [
+          { week: 1, theme: '基础夯实', goals: ['制定学习计划', '基础知识梳理'], resources: [] },
+          { week: 2, theme: '专项提升', goals: ['重点突破核心技能', '完成练习题'], resources: [] },
+          { week: 3, theme: '项目实战', goals: ['完成一个小项目', '总结经验'], resources: [] },
+          { week: 4, theme: '综合提升', goals: ['查漏补缺', '准备下一轮面试'], resources: [] },
+        ],
+        overallSummary: '根据候选人当前能力画像，建议重点提升技术基础和项目经验。',
       };
-    } else {
-      throw new Error('Growth path API failed');
     }
   } catch (error) {
     // API 调用失败时使用模拟数据
@@ -396,8 +434,8 @@ export async function generateFeedback(
       }),
     });
 
-    if (res.ok) {
-      const data = await res.json();
+    const data = await res.json();
+    if (res.ok && data.success) {
       return data.feedback;
     }
   } catch {
@@ -406,7 +444,7 @@ export async function generateFeedback(
 
   // Mock fallback
   const gapDesc = candidate.gaps?.[0]?.description || '相关技能';
-  const strengthText = candidate.strengths?.join('、') || '综合能力';
+  const strengthText = (candidate.strengths ?? []).join('、') || '综合能力';
 
   const mockTemplates: Record<FeedbackStyle, string> = {
     warm: `亲爱的${candidate.name}同学：

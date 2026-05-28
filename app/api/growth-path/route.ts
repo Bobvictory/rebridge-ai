@@ -11,6 +11,14 @@ interface GrowthPathRequest {
   ability_profile: Record<string, number>;
 }
 
+function safeParseJSON(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
 async function callLLM(prompt: string): Promise<string> {
   const response = await fetch(`${SK_BASE_URL}/chat/completions`, {
     method: 'POST',
@@ -21,10 +29,10 @@ async function callLLM(prompt: string): Promise<string> {
     body: JSON.stringify({
       model: 'deepseek-ai/DeepSeek-V3',
       messages: [
-        { role: 'system', content: '你是一个职业发展顾问，只输出有效的JSON格式。' },
+        { role: 'system', content: '你是一个职业发展顾问，只输出有效的JSON格式，不要有任何额外文字，不要用markdown包裹。' },
         { role: 'user', content: prompt },
       ],
-      temperature: 0.7,
+      temperature: 0.5,
       max_tokens: 2500,
     }),
   });
@@ -44,7 +52,6 @@ function mockGrowthPath(name: string, position: string, gaps: Array<{ dimension:
     learning_paths: [
       { title: '系统课程学习', type: 'course', description: '在线平台系统课程' },
       { title: '实战项目练习', type: 'project', description: '动手完成真实项目' },
-      { title: '相关书籍阅读', type: 'book', description: '经典书籍深入学习' },
     ],
     suggested_project: `完成一个${position}相关的完整项目`,
   }));
@@ -75,26 +82,15 @@ export async function POST(request: NextRequest) {
 不足之处：${gapsText}
 能力画像：${JSON.stringify(body.ability_profile)}
 
-请生成：
-1. 针对每个不足的具体学习资源推荐
-2. 一个30天成长计划，分4周，每周包含theme, goals数组, resources数组
-3. 总体总结
-
-请以JSON格式输出，结构如下：
-{
-  "candidate_id": "候选人ID",
-  "recommendations": [{ "gap": "不足描述", "priority": "high/medium/low", "learning_paths": [{"title": "标题", "type": "course/book/project/article", "description": "描述"}], "suggested_project": "项目建议" }],
-  "thirty_day_plan": [{"week": 1, "theme": "主题", "goals": ["目标1"], "resources": [{"title": "资源", "type": "类型", "description": "描述"}]}],
-  "overall_summary": "总结"
-}
-
+请直接输出JSON，格式如下（不要用markdown包裹）：
+{"candidate_id":"ID","recommendations":[{"gap":"不足描述","priority":"high/medium/low","learning_paths":[{"title":"标题","type":"course/book/project/article","description":"描述"}],"suggested_project":"项目建议"}],"thirty_day_plan":[{"week":1,"theme":"主题","goals":["目标1"],"resources":[{"title":"资源","type":"类型","description":"描述"}]}],"overall_summary":"总结"}
 只输出JSON，不要有其他内容。`;
 
     let growthPath: Record<string, unknown>;
 
     try {
       const result = await callLLM(prompt);
-      growthPath = JSON.parse(result);
+      growthPath = safeParseJSON(result);
     } catch {
       growthPath = mockGrowthPath(body.candidate_name, body.position, body.gaps);
     }
@@ -107,7 +103,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Growth path error:', error);
     return NextResponse.json(
-      { success: false, error: '生成失败，请重试' },
+      { success: false, error: String(error) },
       { status: 500 }
     );
   }

@@ -7,11 +7,6 @@
 核心不足：${r.gaps.join("、")}
 岗位匹配度：${r.match_score}/10
 
-风格说明：
-- 温暖型：语气温和，强调人文关怀，用"同学"称呼，适合校招生
-- 专业型：客观陈述，信息全面，用"您"称呼，适合社招
-- 成长型：聚焦候选人成长，给出具体建议和资源，适合有潜力的候选人
-
 要求：
 1. 开头表达感谢，称呼候选人
 2. 肯定候选人的1-2个具体优点
@@ -21,7 +16,7 @@
 6. 结尾友好祝福
 7. 不要使用任何消极、否定、绝对化的措辞
 
-请生成一封完整、得体、有温度的反馈信。`;try{t=await p(a)}catch{t=function(e,t,r,s,a){let n=r.slice(0,3).join("、")||"综合能力",o=s[0]||"相关技能",i=s[1]||"实战经验",c={warm:`亲爱的${e}同学：
+请直接生成反馈信内容，不要用markdown包裹。`;try{t=await p(a)}catch{t=function(e,t,r,s,a){let n=r.slice(0,3).join("、")||"综合能力",o=s[0]||"相关技能",i={warm:`亲爱的${e}同学：
 
 你好呀！非常感谢你认真参与了${t}岗位的面试，与你交流的过程非常愉快~
 
@@ -44,7 +39,6 @@
 
 【主要差距】
 • ${o}
-• ${i}
 
 【建议方向】
 建议您在相关方面继续加强，同时保持对行业动态的关注。
@@ -68,10 +62,6 @@
 推荐学习：系统课程 + 开源项目参与
 建议项目：完成一个端到端的实践项目
 
-📚 ${i}
-推荐学习：专项训练营
-建议项目：参加竞赛锻炼
-
 【30天行动计划】
 Week 1-2：打好基础，完成核心知识点梳理
 Week 3-4：完成实战项目，积累项目经验
@@ -81,4 +71,4 @@ Week 3-4：完成实战项目，积累项目经验
 
 期待未来再相遇！
 
-—— HR 团队`};return c[a]||c.warm}(r.candidate_name,r.position,r.strengths,r.gaps,r.style)}return i.NextResponse.json({success:!0,feedback:t,style:r.style,candidate_id:r.candidate_id})}catch(e){return console.error("Feedback error:",e),i.NextResponse.json({success:!1,error:"生成失败，请重试"},{status:500})}}let u=new a.AppRouteRouteModule({definition:{kind:n.x.APP_ROUTE,page:"/api/feedback/route",pathname:"/api/feedback",filename:"route",bundlePath:"app/api/feedback/route"},resolvedPagePath:"/Users/liuenze/aibiancheng/项目实战/腾讯/app/api/feedback/route.ts",nextConfigOutput:"",userland:s}),{requestAsyncStorage:l,staticGenerationAsyncStorage:h,serverHooks:m}=u,$="/api/feedback/route";function y(){return(0,o.patchFetch)({serverHooks:m,staticGenerationAsyncStorage:h})}}};var t=require("../../../webpack-runtime.js");t.C(e);var r=e=>t(t.s=e),s=t.X(0,[276,972],()=>r(2040));module.exports=s})();
+—— HR 团队`};return i[a]||i.warm}(r.candidate_name,r.position,r.strengths,r.gaps,r.style)}return i.NextResponse.json({success:!0,feedback:t,style:r.style,candidate_id:r.candidate_id})}catch(e){return console.error("Feedback error:",e),i.NextResponse.json({success:!1,error:String(e)},{status:500})}}let u=new a.AppRouteRouteModule({definition:{kind:n.x.APP_ROUTE,page:"/api/feedback/route",pathname:"/api/feedback",filename:"route",bundlePath:"app/api/feedback/route"},resolvedPagePath:"/Users/liuenze/aibiancheng/项目实战/腾讯/app/api/feedback/route.ts",nextConfigOutput:"",userland:s}),{requestAsyncStorage:l,staticGenerationAsyncStorage:h,serverHooks:m}=u,$="/api/feedback/route";function y(){return(0,o.patchFetch)({serverHooks:m,staticGenerationAsyncStorage:h})}}};var t=require("../../../webpack-runtime.js");t.C(e);var r=e=>t(t.s=e),s=t.X(0,[276,972],()=>r(2040));module.exports=s})();

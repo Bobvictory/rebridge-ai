@@ -18,7 +18,16 @@ interface CandidateInput {
   hr_evaluation: HREvaluation;
 }
 
-async function callLLM(prompt: string, model = 'deepseek-ai/DeepSeek-V3'): Promise<string> {
+/** Strip markdown code fences before parsing JSON */
+function safeParseJSON(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+async function callLLM(prompt: string): Promise<string> {
   const response = await fetch(`${SK_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -26,26 +35,24 @@ async function callLLM(prompt: string, model = 'deepseek-ai/DeepSeek-V3'): Promi
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model,
+      model: 'deepseek-ai/DeepSeek-V3',
       messages: [
-        { role: 'system', content: '你是一个专业的HR助理，只输出有效的JSON格式，不要有任何额外文字。' },
+        { role: 'system', content: '你是一个专业的HR助理。只输出有效的JSON格式，不要有任何额外文字，不要用markdown包裹。' },
         { role: 'user', content: prompt },
       ],
-      temperature: 0.7,
+      temperature: 0.3,
       max_tokens: 2000,
     }),
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`SiliconFlow API error: ${response.status} - ${error}`);
+    throw new Error(`SiliconFlow API error: ${response.status}`);
   }
 
   const data = await response.json();
   return data.choices[0].message.content;
 }
 
-// Mock analysis fallback
 function mockAbilityAnalysis(interviewRecord: string, strengths: string, weaknesses: string): Record<string, number> {
   const text = (interviewRecord + strengths + weaknesses).toLowerCase();
   const seed = hashCode(interviewRecord.slice(0, 20));
@@ -63,7 +70,6 @@ function mockEmotionRisk(strengths: string, weaknesses: string): Record<string, 
   const text = (strengths + weaknesses).toLowerCase();
   let score = 20;
   const warnings: string[] = [];
-  const suggestions: string[] = [];
 
   const riskWords: [string, number][] = [
     ['不够', 8], ['较弱', 10], ['不足', 6], ['缺乏', 12],
@@ -78,16 +84,11 @@ function mockEmotionRisk(strengths: string, weaknesses: string): Record<string, 
     }
   }
 
-  if (warnings.length > 0) {
-    suggestions.push('建议使用更温和的表达方式');
-    suggestions.push('补充具体案例会让反馈更有建设性');
-  }
-
   return {
     score: Math.min(100, Math.max(0, score)),
     level: score > 60 ? 'high' : score > 30 ? 'medium' : 'low',
     warnings,
-    suggestions,
+    suggestions: warnings.length > 0 ? ['建议使用更温和的表达方式', '补充具体案例会让反馈更有建设性'] : [],
   };
 }
 
@@ -117,46 +118,18 @@ export async function POST(request: NextRequest) {
   try {
     const candidate: CandidateInput = await request.json();
 
-    const abilityPrompt = `你是一个专业的招聘HR分析助手。根据以下面试信息，分析候选人在以下五个维度的能力评分（1-10分，保留1位小数）：
-1. 沟通表达
-2. 技术基础
-3. 项目深度
-4. 岗位匹配
-5. 成长潜力
-
-面试记录：${candidate.interview_record}
-HR评价（优点）：${candidate.hr_evaluation.strengths}
-HR评价（不足）：${candidate.hr_evaluation.weaknesses}
-岗位：${candidate.position}
-
-请以JSON格式输出，包含：communication, technical, project_depth, job_match, growth_potential
-只输出JSON，不要有其他内容。`;
-
-    const emotionPrompt = `你是一个专业的HR沟通顾问。请分析以下HR评价中的措辞是否存在情绪风险。
-
-评分标准（0-100）：
-- 0-30：低风险
-- 31-60：中风险
-- 61-100：高风险
-
-HR评价（优点）：${candidate.hr_evaluation.strengths}
-HR评价（不足）：${candidate.hr_evaluation.weaknesses}
-
-请以JSON格式输出：score, level(low/medium/high), warnings数组, suggestions数组。只输出JSON。`;
-
     let abilityProfile: Record<string, number>;
     let emotionRisk: Record<string, unknown>;
 
     try {
       const [abilityResult, emotionResult] = await Promise.all([
-        callLLM(abilityPrompt),
-        callLLM(emotionPrompt),
+        callLLM(`你是一个专业的招聘HR分析助手。根据以下面试信息，分析候选人在以下五个维度的能力评分（1-10分，保留1位小数）：1.沟通表达 2.技术基础 3.项目深度 4.岗位匹配 5.成长潜力。面试记录：${candidate.interview_record}。HR评价（优点）：${candidate.hr_evaluation.strengths}。HR评价（不足）：${candidate.hr_evaluation.weaknesses}。岗位：${candidate.position}。请直接输出JSON，格式：{"communication":数字,"technical":数字,"project_depth":数字,"job_match":数字,"growth_potential":数字}，只输出JSON不要其他内容。`),
+        callLLM(`你是一个专业的HR沟通顾问。请分析以下HR评价中的措辞是否存在情绪风险（0-100，越高风险越大）。HR评价（优点）：${candidate.hr_evaluation.strengths}。HR评价（不足）：${candidate.hr_evaluation.weaknesses}。请直接输出JSON，格式：{"score":数字,"level":"low/medium/high","warnings":["警告1"],"suggestions":["建议1"]}，只输出JSON不要其他内容。`),
       ]);
 
-      abilityProfile = JSON.parse(abilityResult);
-      emotionRisk = JSON.parse(emotionResult);
+      abilityProfile = safeParseJSON(abilityResult) as Record<string, number>;
+      emotionRisk = safeParseJSON(emotionResult);
     } catch {
-      // Fallback to mock if LLM fails
       abilityProfile = mockAbilityAnalysis(
         candidate.interview_record,
         candidate.hr_evaluation.strengths,
@@ -168,31 +141,28 @@ HR评价（不足）：${candidate.hr_evaluation.weaknesses}
       );
     }
 
-    // Extract strengths and gaps
     const strengths: string[] = [];
     const gapKeywords = [
       { kw: ['表达', '沟通'], dim: 'communication', label: '沟通表达' },
       { kw: ['算法', '技术'], dim: 'technical', label: '技术基础' },
       { kw: ['项目', '复杂'], dim: 'projectDepth', label: '项目深度' },
-      { kw: ['匹配'], dim: 'jobMatch', label: '岗位匹配' },
-      { kw: ['学习', '潜力'], dim: 'growthPotential', label: '成长潜力' },
     ];
 
-    for (const { kw, dim, label } of gapKeywords) {
+    for (const { kw, label } of gapKeywords) {
       if (kw.some(k => candidate.hr_evaluation.strengths.includes(k))) {
         strengths.push(`${label}良好`);
       }
     }
 
     const gaps = Object.entries(abilityProfile)
-      .filter(([, score]) => score < 7)
+      .filter(([, score]) => (score as number) < 7)
       .map(([dim, score]) => ({
         dimension: dim,
-        score,
+        score: score as number,
         description: dim === 'communication' ? '沟通表达有待加强' :
           dim === 'technical' ? '技术基础需要加强' :
           dim === 'projectDepth' ? '项目复杂度偏低' :
-          dim === 'jobMatch' ? '与岗位要求存在差距' :
+          dim === 'job_match' || dim === 'jobMatch' ? '与岗位要求存在差距' :
           '成长空间有待观察',
       }));
 
@@ -208,7 +178,7 @@ HR评价（不足）：${candidate.hr_evaluation.weaknesses}
   } catch (error) {
     console.error('Analyze error:', error);
     return NextResponse.json(
-      { success: false, error: '分析失败，请重试' },
+      { success: false, error: String(error) },
       { status: 500 }
     );
   }
