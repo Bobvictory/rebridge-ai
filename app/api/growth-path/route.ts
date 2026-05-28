@@ -75,16 +75,16 @@ export async function POST(request: NextRequest) {
 
     const gapsText = body.gaps.map(g => `方向：${g.dimension}，描述：${g.description}，分数：${g.score}`).join('；');
 
-    const prompt = `你是一个职业发展顾问。基于以下候选人的不足之处，为其制定成长路径。
+    const prompt = `你是一个职业发展顾问。请用中文回答。基于以下候选人的不足之处，为其制定成长路径。
 
 候选人：${body.candidate_name}
 应聘岗位：${body.position}
 不足之处：${gapsText}
 能力画像：${JSON.stringify(body.ability_profile)}
 
-请直接输出JSON，格式如下（不要用markdown包裹）：
-{"candidate_id":"ID","recommendations":[{"gap":"不足描述","priority":"high/medium/low","learning_paths":[{"title":"标题","type":"course/book/project/article","description":"描述"}],"suggested_project":"项目建议"}],"thirty_day_plan":[{"week":1,"theme":"主题","goals":["目标1"],"resources":[{"title":"资源","type":"类型","description":"描述"}]}],"overall_summary":"总结"}
-只输出JSON，不要有其他内容。`;
+请用中文输出JSON，格式如下（不要用markdown包裹，不要包含任何英文）：
+{"recommendations":[{"gap":"不足描述（中文）","priority":"high/medium/low","learning_paths":[{"title":"标题（中文）","type":"course/book/project/article","description":"描述（中文）"}],"suggested_project":"项目建议（中文）"}],"thirty_day_plan":[{"week":1,"theme":"主题（中文）","goals":["目标1（中文）"],"resources":[{"title":"资源名称（中文）","type":"course","description":"描述（中文）"}]}],"overall_summary":"总结（中文）"}
+只输出JSON，所有内容必须是中文，不要有其他内容。`;
 
     let growthPath: Record<string, unknown>;
 

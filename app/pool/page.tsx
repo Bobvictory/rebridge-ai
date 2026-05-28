@@ -24,7 +24,7 @@ export default function PoolPage() {
 
   const pooledCandidates = candidates.filter(c => c.status === 'pooled');
   const eligibleCandidates = candidates.filter(
-    c => (c.status === 'analyzed' || c.status === 'feedback_sent') && c.poolTags && c.poolTags.length > 0
+    c => (c.status === 'analyzed' || c.status === 'feedback_sent')
   );
 
   const allTags = Array.from(new Set(candidates.flatMap(c => c.poolTags || [])));

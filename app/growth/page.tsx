@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 
 export default function GrowthPage() {
   const router = useRouter();
-  const { candidates, currentCandidateId, selectCandidate, getCandidateGrowthPath } = useApp();
+  const { candidates, currentCandidateId, selectCandidate, getCandidateGrowthPath, updateCandidate, showToast } = useApp();
 
   const [selectedWeek, setSelectedWeek] = useState(0);
 
@@ -32,6 +32,13 @@ export default function GrowthPage() {
     : analyzedCandidates[0];
 
   const growthPath = selectedCandidate ? getCandidateGrowthPath(selectedCandidate.id) : null;
+
+  const handleAddToPool = () => {
+    if (!selectedCandidate) return;
+    updateCandidate(selectedCandidate.id, { status: 'pooled' });
+    showToast('已加入人才池', 'success');
+    router.push('/pool');
+  };
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -309,7 +316,7 @@ export default function GrowthPage() {
                   返回反馈生成
                 </button>
                 <button
-                  onClick={() => router.push('/pool')}
+                  onClick={handleAddToPool}
                   className="flex-1 btn-primary py-3 flex items-center justify-center gap-2"
                 >
                   <Database className="w-4 h-4" />
