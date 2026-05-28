@@ -1,0 +1,7 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/page": "app/page.js",
+  "/analysis/page": "app/analysis/page.js",
+  "/review/page": "app/review/page.js",
+  "/copilot/page": "app/copilot/page.js"
+}
